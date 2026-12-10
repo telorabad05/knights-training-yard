@@ -721,9 +721,9 @@ function announce(text, dur) {
 
 /* ============================== combat ============================== */
 var ATTACKS = [
-  { wind: 'windupR', hit: 'slashR', windT: .16, hitT: .13, recT: .3, dmg: 9, range: 2.35, lunge: 2.6 },
-  { wind: 'windupL', hit: 'slashL', windT: .15, hitT: .13, recT: .3, dmg: 9, range: 2.35, lunge: 2.6 },
-  { wind: 'windupOver', hit: 'slashOver', windT: .24, hitT: .15, recT: .42, dmg: 15, range: 2.4, lunge: 3.2 }
+  { wind: 'windupR', hit: 'slashR', windT: .16, hitT: .13, recT: .3, dmg: 9, range: 2.55, lunge: 3.1 },
+  { wind: 'windupL', hit: 'slashL', windT: .15, hitT: .13, recT: .3, dmg: 9, range: 2.55, lunge: 3.1 },
+  { wind: 'windupOver', hit: 'slashOver', windT: .24, hitT: .15, recT: .42, dmg: 15, range: 2.6, lunge: 3.7 }
 ];
 var MASTER_MOVES = [
   { wind: 'windupR', hit: 'slashR', windT: .58, hitT: .14, recT: .55, dmg: 12, range: 2.45, lunge: 3.4 },
@@ -755,7 +755,9 @@ function tryHit(attacker, defender, move, isPlayer) {
   }
   if (isPlayer && defender.state === 'mblock') {
     SFX.clang(); burst(at, 14, 0xffd98a, 2.6, 2.2, 7, .4);
+    defender.hp -= 2;
     defender.vel.x += Math.sin(attacker.yaw) * 2.2; defender.vel.z += Math.cos(attacker.yaw) * 2.2;
+    checkEnd();
     game.valor = clamp(game.valor + 4, 0, 100);
     return;
   }
@@ -843,12 +845,12 @@ function startPlayerSwing() {
   setState(player, 'attack', mv.windT + mv.hitT + mv.recT);
   player.phase = 'wind';
   faceToward(player, master, 1, 14);
-  player.vel.x += Math.sin(player.yaw) * mv.lunge * .55;
-  player.vel.z += Math.cos(player.yaw) * mv.lunge * .55;
+  player.vel.x += Math.sin(player.yaw) * mv.lunge * .8;
+  player.vel.z += Math.cos(player.yaw) * mv.lunge * .8;
 }
 function playerSpecial(n) {
   if (game.mode !== 'fight' || player.dead) return;
-  if (['attack', 'special', 'hit', 'stagger', 'dodge'].indexOf(player.state) >= 0) return;
+  if (['special', 'hit', 'stagger', 'dodge'].indexOf(player.state) >= 0) return;
   var costs = [26, 34, 30];
   if (game.valor < costs[n]) { announce('Not enough Valor', .8); return; }
   game.valor -= costs[n];
@@ -935,8 +937,8 @@ function masterReactToPlayerSwing() {
   if (dist2D(master, player) > 3.4) return;
   var r = Math.random();
   var skill = master.hp < master.maxHp * .4 ? .12 : 0;
-  if (r < .34 + skill) { setState(master, 'mblock', rand(.5, .8)); faceToward(master, player, 1, 12); }
-  else if (r < .44 + skill) {
+  if (r < .26 + skill) { setState(master, 'mblock', rand(.5, .8)); faceToward(master, player, 1, 12); }
+  else if (r < .34 + skill) {
     setState(master, 'mdodge', .42);
     master.iframes = Math.max(master.iframes, .36);
     var side = Math.random() < .5 ? 1 : -1;
