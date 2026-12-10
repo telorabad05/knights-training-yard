@@ -215,9 +215,9 @@ scene.fog = new THREE.Fog(0xbcd9ec, 46, 110);
 
 var camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, .1, 220);
 
-var hemi = new THREE.HemisphereLight(0xcfe8ff, 0x7a9a5e, .75);
+var hemi = new THREE.HemisphereLight(0xcfe8ff, 0x7a9a5e, .58);
 scene.add(hemi);
-var sun = new THREE.DirectionalLight(0xfff1d6, 1.35);
+var sun = new THREE.DirectionalLight(0xfff1d6, 1.08);
 sun.position.set(26, 34, 14);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -255,12 +255,12 @@ function sph(r, m, x, y, z, sx, sy, sz) {
 var ARENA_R = 13;
 (function buildYard() {
   // grass
-  var grass = new THREE.Mesh(new THREE.CircleGeometry(60, 48), mat(0x6fae4e, 1));
+  var grass = new THREE.Mesh(new THREE.CircleGeometry(60, 48), mat(0x5f9c44, 1));
   grass.rotation.x = -Math.PI / 2; grass.receiveShadow = true; scene.add(grass);
   // worn earth ring + arena sand
   var ring = new THREE.Mesh(new THREE.CircleGeometry(ARENA_R + 1.6, 48), mat(0x8a9a55, 1));
   ring.rotation.x = -Math.PI / 2; ring.position.y = .01; ring.receiveShadow = true; scene.add(ring);
-  var sand = new THREE.Mesh(new THREE.CircleGeometry(ARENA_R, 48), mat(0xd9c08a, 1));
+  var sand = new THREE.Mesh(new THREE.CircleGeometry(ARENA_R, 48), mat(0xcfa96e, 1));
   sand.rotation.x = -Math.PI / 2; sand.position.y = .02; sand.receiveShadow = true; scene.add(sand);
   // ring of stones
   var stoneM = mat(0x9a958c, .95);
@@ -697,7 +697,7 @@ var game = {
   mode: 'menu', // menu | fight | over
   time: 0, slowmo: 0, shake: 0,
   valor: 34, stamina: 100,
-  camYaw: Math.PI, camPitch: .34, camDist: 8.6,
+  camYaw: 0, camPitch: .34, camDist: 8.6,
   announceT: 0
 };
 var keys = {};
@@ -1223,7 +1223,7 @@ function resetBout() {
   });
   player.pos.set(0, 0, 4.5); player.yaw = Math.PI;
   master.pos.set(0, 0, -4.5); master.yaw = 0;
-  game.valor = 34; game.stamina = 100; game.camYaw = Math.PI; game.camPitch = .34;
+  game.valor = 34; game.stamina = 100; game.camYaw = 0; game.camPitch = .34;
   ai.thinkT = 1.4; ai.comboLeft = 0;
   bang.visible = false;
   updateBars();
@@ -1326,9 +1326,10 @@ function animate() {
   var focus = new THREE.Vector3(
     lerp(player.pos.x, master.pos.x, .24), 1.45,
     lerp(player.pos.z, master.pos.z, .24));
-  var cx = focus.x + Math.sin(game.camYaw) * Math.cos(game.camPitch) * game.camDist;
-  var cz = focus.z + Math.cos(game.camYaw) * Math.cos(game.camPitch) * game.camDist;
-  var cy = focus.y + Math.sin(game.camPitch) * game.camDist;
+  var effDist = game.mode === 'menu' ? 13.5 : game.camDist;
+  var cx = focus.x + Math.sin(game.camYaw) * Math.cos(game.camPitch) * effDist;
+  var cz = focus.z + Math.cos(game.camYaw) * Math.cos(game.camPitch) * effDist;
+  var cy = focus.y + Math.sin(game.camPitch) * effDist;
   camera.position.lerp(new THREE.Vector3(cx, Math.max(cy, 1.1), cz), Math.min(1, rawDt * 7));
   if (game.shake > 0) {
     game.shake = Math.max(0, game.shake - rawDt * .9);
