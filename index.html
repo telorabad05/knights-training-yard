@@ -587,8 +587,8 @@ function makeTrail(color) {
         var fade = (1 - i / this.N) * h.s;
         p[i * 6] = h.tip.x; p[i * 6 + 1] = h.tip.y; p[i * 6 + 2] = h.tip.z;
         p[i * 6 + 3] = h.base.x; p[i * 6 + 4] = h.base.y; p[i * 6 + 5] = h.base.z;
-        cc[i * 8] = this.rgb.r; cc[i * 8 + 1] = this.rgb.g; cc[i * 8 + 2] = this.rgb.b; cc[i * 8 + 3] = fade * .55;
-        cc[i * 8 + 4] = this.rgb.r; cc[i * 8 + 5] = this.rgb.g; cc[i * 8 + 6] = this.rgb.b; cc[i * 8 + 7] = fade * .1;
+        cc[i * 8] = this.rgb.r; cc[i * 8 + 1] = this.rgb.g; cc[i * 8 + 2] = this.rgb.b; cc[i * 8 + 3] = fade * .3;
+        cc[i * 8 + 4] = this.rgb.r; cc[i * 8 + 5] = this.rgb.g; cc[i * 8 + 6] = this.rgb.b; cc[i * 8 + 7] = fade * .05;
       }
       geo.attributes.position.needsUpdate = true;
       geo.attributes.color.needsUpdate = true;
@@ -1342,6 +1342,7 @@ function animate() {
 }
 resetBout();
 updateBars();
+if (location.search.indexOf('debug') >= 0) window.__kty = { player: player, master: master, game: game };
 animate();
 
 window.addEventListener('resize', function () {
