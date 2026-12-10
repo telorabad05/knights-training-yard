@@ -85,7 +85,7 @@
   <div id="hint">
     <b>W A S D</b> move · drag mouse to look<br>
     <b>Click / J</b> attack · <b>hold Right-click / K</b> block<br>
-    <b>tap Block</b> at the strike = <b>parry!</b> · <b>Space</b> dodge<br>
+    <b>tap Block</b> at the strike = <b>parry!</b> · <b>Shift</b> dodge · <b>Space</b> jump (attack mid-air!)<br>
     <b>1</b> Whirlwind · <b>2</b> Leaping Cleave · <b>3</b> Shield Rush
   </div>
 </div>
@@ -101,6 +101,7 @@
     <button class="tBtn small" data-k="sp1">SPIN</button>
     <button class="tBtn small" data-k="sp2">LEAP</button>
     <button class="tBtn small" data-k="sp3">RUSH</button>
+    <button class="tBtn" data-k="jump">JUMP</button>
     <button class="tBtn" data-k="dodge">DODGE</button>
     <button class="tBtn" data-k="block">BLOCK</button>
     <button class="tBtn" data-k="attack">ATK</button>
@@ -117,7 +118,7 @@
       <div><b>Click / J</b> attack (chain three swings)</div>
       <div><b>Hold Right-click / K</b> block</div>
       <div><b>Tap Block</b> the instant his blow lands — <i>parry!</i></div>
-      <div><b>Space / Shift</b> dodge</div>
+      <div><b>Shift</b> dodge &nbsp;·&nbsp; <b>Space</b> jump — attack mid-air for a diving slam</div>
       <div><b>1 · 2 · 3</b> Whirlwind · Leaping Cleave · Shield Rush <span style="color:#8a7a68">(spend Valor)</span></div>
     </div>
     <button class="bigBtn" id="beginBtn">Begin the Bout</button>
@@ -157,6 +158,7 @@ function angLerp(a, b, t) {
 }
 function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
 function easeInOut(t) { return t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+function easeOutBack(t) { var c = 1.35; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }
 
 /* ============================== audio ============================== */
 var AC = null;
@@ -435,113 +437,226 @@ function emblemTexture(bg, fg) {
   g.fillStyle = bg; g.fillRect(58, 36, 12, 56); g.fillRect(42, 56, 44, 12);
   var t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
 }
+function lathe(pts, m, seg) {
+  var v = pts.map(function (p) { return new THREE.Vector2(p[0], p[1]); });
+  var mesh = new THREE.Mesh(new THREE.LatheGeometry(v, seg || 20), m);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  return mesh;
+}
 function makeSword(bladeLen) {
   var g = new THREE.Group();
-  var steel = mat(0xd7dde2, .28, .9), darkSteel = mat(0x8b949c, .4, .85);
-  var blade = box(.055, bladeLen, .11, steel, 0, bladeLen / 2 + .16, 0);
-  var tip = new THREE.Mesh(new THREE.ConeGeometry(.078, .22, 4), steel);
-  tip.position.y = bladeLen + .27; tip.rotation.y = Math.PI / 4; tip.scale.z = .7; tip.castShadow = true;
-  var guard = box(.07, .06, .34, mat(0xc9a227, .35, .8), 0, .15, 0);
-  var grip = cyl(.035, .04, .24, 8, mat(0x4a3220, .9), 0, 0, 0);
-  var pommel = sph(.06, mat(0xc9a227, .35, .8), 0, -.15, 0);
-  g.add(blade, tip, guard, grip, pommel);
-  g.userData.tipLocal = new THREE.Vector3(0, bladeLen + .34, 0);
-  g.userData.baseLocal = new THREE.Vector3(0, .2, 0);
+  var steel = mat(0xdfe6ec, .22, .92), darkSteel = mat(0x8b949c, .4, .85);
+  // blade: tapered extruded profile with a fuller line
+  var shape = new THREE.Shape();
+  shape.moveTo(-.048, 0); shape.lineTo(.048, 0); shape.lineTo(.03, bladeLen * .82);
+  shape.lineTo(0, bladeLen); shape.lineTo(-.03, bladeLen * .82); shape.closePath();
+  var bladeGeo = new THREE.ExtrudeGeometry(shape, { depth: .02, bevelEnabled: true, bevelThickness: .008, bevelSize: .008, bevelSegments: 1 });
+  var blade = new THREE.Mesh(bladeGeo, steel);
+  blade.position.set(0, .17, -.01); blade.castShadow = true; g.add(blade);
+  var fuller = box(.012, bladeLen * .78, .004, darkSteel, 0, .17 + bladeLen * .4, .021); g.add(fuller);
+  // curved crossguard
+  var guard = new THREE.Mesh(new THREE.TorusGeometry(.17, .026, 8, 16, Math.PI), mat(0xc9a227, .32, .85));
+  guard.rotation.set(0, Math.PI / 2, Math.PI); guard.position.y = .16; guard.castShadow = true; g.add(guard);
+  g.add(cyl(.045, .05, .07, 10, mat(0xc9a227, .32, .85), 0, .15, 0));
+  // wrapped grip
+  g.add(cyl(.034, .038, .24, 10, mat(0x4a3220, .9), 0, 0, 0));
+  for (var i = 0; i < 4; i++) {
+    var ring = new THREE.Mesh(new THREE.TorusGeometry(.037, .008, 6, 12), mat(0x2e1f14, .9));
+    ring.rotation.x = Math.PI / 2; ring.position.y = -.09 + i * .06; g.add(ring);
+  }
+  var pommel = sph(.062, mat(0xc9a227, .3, .85), 0, -.16, 0); g.add(pommel);
+  g.userData.tipLocal = new THREE.Vector3(0, bladeLen + .2, 0);
+  g.userData.baseLocal = new THREE.Vector3(0, .22, 0);
   return g;
+}
+function tabardTexture(bg, fg) {
+  var cv = document.createElement('canvas'); cv.width = 128; cv.height = 256;
+  var g = cv.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, 128, 256);
+  g.fillStyle = fg;
+  g.fillRect(54, 34, 20, 130); g.fillRect(30, 72, 68, 20);
+  g.strokeStyle = fg; g.lineWidth = 5; g.strokeRect(7, 7, 114, 242);
+  var t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
+}
+function heaterShield(bg, fg) {
+  var grp = new THREE.Group();
+  function shieldShape(w, h) {
+    var sh = new THREE.Shape();
+    sh.moveTo(-w / 2, h / 2); sh.lineTo(w / 2, h / 2); sh.lineTo(w / 2, h * .08);
+    sh.quadraticCurveTo(w / 2, -h * .3, 0, -h / 2);
+    sh.quadraticCurveTo(-w / 2, -h * .3, -w / 2, h * .08);
+    sh.closePath(); return sh;
+  }
+  var rim = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(shieldShape(.66, .84), { depth: .035, bevelEnabled: true, bevelThickness: .02, bevelSize: .02, bevelSegments: 2 }),
+    mat(0x6b7178, .42, .8));
+  rim.castShadow = true; grp.add(rim);
+  var face = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(shieldShape(.58, .76), { depth: .03, bevelEnabled: true, bevelThickness: .018, bevelSize: .018, bevelSegments: 2 }),
+    mat(new THREE.Color(bg).getHex(), .55, .25));
+  face.position.z = .028; face.castShadow = true; grp.add(face);
+  var crossM = mat(new THREE.Color(fg).getHex(), .4, .5);
+  grp.add(box(.11, .52, .025, crossM, 0, .02, .075));
+  grp.add(box(.38, .11, .025, crossM, 0, .16, .075));
+  grp.add(sph(.07, mat(0xc9a227, .3, .85), 0, .16, .1));
+  return grp;
 }
 function makeKnight(opt) {
   var root = new THREE.Group();
-  var armor = mat(opt.armor, .38, .75), armorD = mat(opt.armorDark, .45, .7);
-  var cloth = mat(opt.cloth, .9), skin = mat(0xe8b48c, .75), leather = mat(0x6e4f30, .9);
+  var armor = mat(opt.armor, .34, .78), armorD = mat(opt.armorDark, .44, .72);
+  var cloth = mat(opt.cloth, .92), skin = mat(0xe8b48c, .72), leather = mat(0x6e4f30, .9);
+  var gold = mat(0xc9a227, .32, .85);
 
   var hips = new THREE.Group(); hips.position.y = .98; root.add(hips);
-  // legs
   function leg(side) {
-    var hip = new THREE.Group(); hip.position.set(.17 * side, 0, 0); hips.add(hip);
-    var thigh = cyl(.105, .09, .48, 10, armorD, 0, -.24, 0); hip.add(thigh);
-    var knee = new THREE.Group(); knee.position.y = -.48; hip.add(knee);
-    knee.add(sph(.105, armor, 0, 0, .02));
-    knee.add(cyl(.085, .07, .44, 10, armor, 0, -.22, 0));
-    knee.add(box(.15, .1, .3, leather, 0, -.47, .06)); // boot
+    var hip = new THREE.Group(); hip.position.set(.165 * side, 0, 0); hips.add(hip);
+    var cuisse = lathe([[.085, -.5], [.115, -.34], [.125, -.14], [.11, .02]], armorD, 14);
+    hip.add(cuisse);
+    var knee = new THREE.Group(); knee.position.y = -.5; hip.add(knee);
+    knee.add(sph(.105, armor, 0, 0, .025, 1, .92, 1));
+    var greave = lathe([[.055, -.46], [.075, -.3], [.09, -.12], [.082, -.02]], armor, 14);
+    knee.add(greave);
+    // sabaton: pointed foot
+    var foot = new THREE.Group(); foot.position.set(0, -.48, .02); knee.add(foot);
+    foot.add(box(.13, .09, .24, armorD, 0, -.02, .05));
+    var toe = new THREE.Mesh(new THREE.ConeGeometry(.062, .2, 10), armorD);
+    toe.rotation.x = Math.PI / 2; toe.position.set(0, -.035, .24); toe.scale.y = 1; toe.castShadow = true;
+    foot.add(toe);
     return { hip: hip, knee: knee };
   }
   var legL = leg(-1), legR = leg(1);
-  // skirt / faulds
-  hips.add(cyl(.3, .37, .3, 12, armorD, 0, .06, 0));
-  // torso
-  var torso = new THREE.Group(); torso.position.y = .14; hips.add(torso);
-  var chest = sph(.34, armor, 0, .34, 0, 1.02, 1.18, .82); torso.add(chest);
-  torso.add(cyl(.26, .3, .3, 12, armor, 0, .08, 0));
-  // tabard front/back
-  var tabF = box(.4, .78, .045, cloth, 0, .02, .27); tabF.rotation.x = .06; torso.add(tabF);
-  var tabB = box(.4, .78, .045, cloth, 0, .02, -.27); tabB.rotation.x = -.06; torso.add(tabB);
-  torso.add(box(.44, .1, .5, leather, 0, -.06, 0)); // belt
-  // head
-  var head = new THREE.Group(); head.position.y = .82; torso.add(head);
-  head.add(sph(.21, skin, 0, .1, 0));
-  if (opt.helm) {
-    var helm = sph(.245, armor, 0, .17, 0, 1, .92, 1); head.add(helm);
-    head.add(cyl(.26, .27, .07, 14, armorD, 0, .1, 0)); // brim
-    head.add(box(.05, .2, .04, armorD, 0, .02, .21)); // nasal
-    var plume = box(.07, .34, .5, mat(opt.plume, .9), 0, .44, -.04);
-    plume.rotation.x = -.25; head.add(plume);
-  } else {
-    // old master: bald, grey beard, circlet
-    head.add(sph(.215, mat(0xd8d3c8, .95), 0, .16, -.03, 1, .8, 1));
-    var beard = new THREE.Mesh(new THREE.ConeGeometry(.17, .52, 10), mat(0xd8d3c8, .95));
-    beard.position.set(0, -.16, .1); beard.rotation.x = .16; beard.castShadow = true; head.add(beard);
-    var circ = new THREE.Mesh(new THREE.TorusGeometry(.215, .028, 8, 20), mat(0xc9a227, .35, .8));
-    circ.rotation.x = Math.PI / 2 - .12; circ.position.y = .24; head.add(circ);
+  // faulds: three flaring bands
+  for (var fi = 0; fi < 3; fi++) {
+    var band = lathe([[.30 + fi * .035, -.1 - fi * .085], [.315 + fi * .035, -.02 - fi * .085]], fi % 2 ? armor : armorD, 18);
+    band.scale.z = .82; hips.add(band);
   }
-  // arms
+  var torso = new THREE.Group(); torso.position.y = .12; hips.add(torso);
+  // breastplate: lathe-turned cuirass with central ridge
+  var cuirass = lathe([[.235, -.16], [.315, -.05], [.355, .14], [.345, .32], [.29, .47], [.19, .57], [.115, .61]], armor, 22);
+  cuirass.scale.z = .8; torso.add(cuirass);
+  var ridge = box(.03, .52, .05, armorD, 0, .18, .265); ridge.rotation.x = -.1; torso.add(ridge);
+  var gorget = lathe([[.17, .56], [.19, .62], [.155, .68]], armorD, 18); torso.add(gorget);
+  // tabard front/back (bent cloth planes with emblem)
+  var tabTex = tabardTexture(opt.tabardBg, opt.tabardFg);
+  function tabard(zSign) {
+    var geo = new THREE.PlaneGeometry(.44, .92, 1, 8);
+    var pos = geo.attributes.position;
+    for (var i = 0; i < pos.count; i++) {
+      var y = pos.getY(i), hang = (.46 - y) / .92;
+      pos.setZ(i, Math.pow(hang, 2) * .13 * zSign + Math.sin(hang * 3) * .012 * zSign);
+    }
+    geo.computeVertexNormals();
+    var m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tabTex, roughness: .92, side: THREE.DoubleSide }));
+    m.position.set(0, .02, .245 * zSign);
+    if (zSign < 0) m.rotation.y = Math.PI;
+    m.castShadow = true;
+    return m;
+  }
+  var tabF = tabard(1), tabB = tabard(-1);
+  torso.add(tabF); torso.add(tabB);
+  var belt = cyl(.315, .325, .1, 18, leather, 0, -.1, 0); belt.scale.z = .82; torso.add(belt);
+  torso.add(box(.11, .09, .04, gold, 0, -.1, .27));
+  // cape (master) — waving cloth pinned at shoulders
+  var cape = null, capeBase = null;
+  if (opt.cape) {
+    var capeGeo = new THREE.PlaneGeometry(.66, 1.05, 8, 10);
+    capeBase = capeGeo.attributes.position.array.slice();
+    cape = new THREE.Mesh(capeGeo, new THREE.MeshStandardMaterial({ color: opt.cape, roughness: .95, side: THREE.DoubleSide }));
+    cape.position.set(0, .08, -.3); cape.rotation.x = .1; cape.castShadow = true;
+    torso.add(cape);
+  }
+  // head
+  var head = new THREE.Group(); head.position.y = .8; torso.add(head);
+  var plume = null;
+  if (opt.helm) {
+    head.add(sph(.2, skin, 0, .08, .01));
+    var helm = lathe([[.245, -.02], [.255, .07], [.24, .2], [.2, .33], [.125, .43], [.02, .48]], armor, 22);
+    head.add(helm);
+    var brim = new THREE.Mesh(new THREE.TorusGeometry(.25, .028, 8, 22), armorD);
+    brim.rotation.x = Math.PI / 2; brim.position.y = .02; brim.castShadow = true; head.add(brim);
+    head.add(box(.3, .045, .03, mat(0x22262c, .6), 0, .14, .205)); // visor slit
+    head.add(box(.045, .17, .035, armorD, 0, .0, .215)); // nasal guard
+    for (var vi = 0; vi < 5; vi++) head.add(sph(.014, mat(0x22262c, .6), -.07 + vi * .035, -.06, .2));
+    // plume: arc of flattened fins
+    plume = new THREE.Group();
+    for (var pi2 = 0; pi2 < 6; pi2++) {
+      var fin = box(.035, .3 - pi2 * .02, .13, mat(opt.plume, .92), 0, .16, 0);
+      var holder = new THREE.Group();
+      holder.rotation.x = -.15 - pi2 * .17;
+      fin.position.y = .15; holder.add(fin);
+      holder.position.set(0, .42 - pi2 * .045, .1 - pi2 * .075);
+      plume.add(holder);
+    }
+    head.add(plume);
+  } else {
+    head.add(sph(.205, skin, 0, .1, 0, .94, 1.05, .98));
+    var nose = new THREE.Mesh(new THREE.ConeGeometry(.035, .11, 8), skin);
+    nose.rotation.x = Math.PI / 2 + .35; nose.position.set(0, .06, .2); head.add(nose);
+    head.add(box(.24, .045, .05, mat(0xd8d3c8, .95), 0, .17, .17)); // brows
+    [-1, 1].forEach(function (sd) {
+      head.add(sph(.09, mat(0xd8d3c8, .95), .17 * sd, .13, -.04, .7, 1.25, 1)); // side hair
+      head.add(sph(.028, mat(0x2b2118, .5), .07 * sd, .12, .185)); // eyes
+    });
+    var beard = lathe([[.02, -.52], [.1, -.4], [.16, -.2], [.185, -.02], [.15, .06]], mat(0xd8d3c8, .95), 16);
+    beard.position.set(0, .02, .07); beard.scale.z = .82; head.add(beard);
+    var circ = new THREE.Mesh(new THREE.TorusGeometry(.21, .026, 8, 22), gold);
+    circ.rotation.x = Math.PI / 2 - .14; circ.position.y = .25; circ.castShadow = true; head.add(circ);
+    head.add(sph(.04, mat(0x8e2f24, .35, .4), 0, .27, .2));
+  }
   function arm(side) {
-    var sh = new THREE.Group(); sh.position.set(.4 * side, .58, 0); torso.add(sh);
-    sh.add(sph(.17, armor, .03 * side, .03, 0, 1, .9, 1)); // pauldron
-    sh.add(cyl(.09, .08, .4, 10, armorD, 0, -.2, 0));
-    var el = new THREE.Group(); el.position.y = -.4; sh.add(el);
-    el.add(cyl(.075, .065, .38, 10, armor, 0, -.19, 0));
-    el.add(sph(.085, leather, 0, -.4, 0)); // hand
+    var sh = new THREE.Group(); sh.position.set(.4 * side, .56, 0); torso.add(sh);
+    // pauldron with lames
+    sh.add(sph(.185, armor, .04 * side, .05, 0, 1.05, .88, 1.05));
+    for (var li = 0; li < 2; li++) {
+      var lame = new THREE.Mesh(new THREE.TorusGeometry(.145 - li * .012, .032, 8, 16, Math.PI), armorD);
+      lame.rotation.set(0, 0, side > 0 ? -.5 : Math.PI + .5);
+      lame.position.set(.05 * side, -.06 - li * .085, 0);
+      lame.castShadow = true; sh.add(lame);
+    }
+    var upper = lathe([[.07, -.42], [.09, -.26], [.1, -.08], [.088, .02]], armorD, 14);
+    sh.add(upper);
+    var el = new THREE.Group(); el.position.y = -.42; sh.add(el);
+    el.add(sph(.085, armor, 0, 0, -.01));
+    var fore = lathe([[.055, -.4], [.082, -.26], [.088, -.1], [.07, -.01]], armor, 14);
+    el.add(fore);
+    // gauntlet: mitten + curled fingers
+    var gaunt = sph(.085, armorD, 0, -.44, .01, .9, 1.15, 1); el.add(gaunt);
+    for (var gi = 0; gi < 3; gi++) {
+      var fing = cyl(.02, .017, .09, 6, armorD, -.04 + gi * .04, -.5, .045);
+      fing.rotation.x = 1.15; el.add(fing);
+    }
     return { sh: sh, el: el };
   }
   var armL = arm(-1), armR = arm(1);
-  // sword in right hand
   var sword = makeSword(opt.blade || 1.02);
-  sword.position.set(0, -.42, .02);
+  sword.position.set(0, -.46, .03);
   sword.rotation.x = Math.PI / 2 - .25;
   armR.el.add(sword);
-  // shield on left forearm
-  var shield = new THREE.Group();
-  var shieldFace = new THREE.Mesh(
-    new THREE.CylinderGeometry(.52, .52, .07, 20, 1, false, -0.85, 1.7),
-    new THREE.MeshStandardMaterial({ map: emblemTexture(opt.shieldBg, opt.shieldFg), roughness: .55, metalness: .35, side: THREE.DoubleSide })
-  );
-  shieldFace.rotation.z = Math.PI / 2; shieldFace.rotation.y = Math.PI / 2;
-  shieldFace.castShadow = true;
-  shield.add(shieldFace);
-  shield.add(sph(.11, mat(0xc9a227, .35, .8), 0, 0, .1));
-  shield.position.set(-.1, -.34, .1);
-  shield.rotation.set(0, -.5, .12);
+  var shield = heaterShield(opt.shieldBg, opt.shieldFg);
+  shield.position.set(-.13, -.36, .12);
+  shield.rotation.set(-.06, -.42, .1);
   armL.el.add(shield);
 
   scene.add(root);
   return {
     root: root, hips: hips, torso: torso, head: head,
     armL: armL, armR: armR, legL: legL, legR: legR, sword: sword, shield: shield,
+    cape: cape, capeBase: capeBase, plume: plume, tabF: tabF,
     pos: root.position, yaw: 0, vel: new THREE.Vector3(),
     hp: opt.hp, maxHp: opt.hp, state: 'idle', stateT: 0, stateDur: 0,
     combo: 0, queued: false, didHit: false, blockHeld: false, blockStartT: -9,
     iframes: 0, stagger: 0, dead: false, walkPhase: 0, moving: 0,
-    baseY: 0, jumpY: 0, flash: 0
+    baseY: 0, jumpY: 0, vy: 0, airborne: false, airAttack: false, landT: 0, flash: 0
   };
 }
 
 var player = makeKnight({
   armor: 0xc7ccd4, armorDark: 0x9aa2ac, cloth: 0x2e5a8e, helm: true, plume: 0x2e5a8e,
-  shieldBg: '#2e5a8e', shieldFg: '#f2ead2', hp: 100, blade: 1.02
+  shieldBg: '#2e5a8e', shieldFg: '#f2ead2', tabardBg: '#2e5a8e', tabardFg: '#f2ead2', hp: 100, blade: 1.02
 });
 var master = makeKnight({
   armor: 0x8e9299, armorDark: 0x666c73, cloth: 0x7a2e22, helm: false,
-  shieldBg: '#7a2e22', shieldFg: '#f2d492', hp: 150, blade: 1.1
+  shieldBg: '#7a2e22', shieldFg: '#f2d492', tabardBg: '#7a2e22', tabardFg: '#f2d492', cape: 0x5e241b, hp: 150, blade: 1.1
 });
 player.pos.set(0, 0, 4.5); player.yaw = Math.PI;
 master.pos.set(0, 0, -4.5); master.yaw = 0;
@@ -832,6 +947,10 @@ function showEnd(won) {
 /* ============================== player actions ============================== */
 function playerAttack() {
   if (game.mode !== 'fight' || player.dead) return;
+  if (player.airborne) {
+    if (!player.airAttack) { player.airAttack = true; faceToward(player, master, 1, 14); SFX.heavySwing(); }
+    return;
+  }
   if (player.state === 'attack' || player.state === 'special') { player.queued = true; return; }
   if (['hit', 'stagger', 'dodge', 'yield', 'victory', 'fallen'].indexOf(player.state) >= 0) return;
   if (game.stamina < 9) return;
@@ -866,6 +985,17 @@ function playerSpecial(n) {
     player.vel.x += Math.sin(player.yaw) * 9.5; player.vel.z += Math.cos(player.yaw) * 9.5;
     SFX.swing();
   }
+}
+function playerJump() {
+  if (game.mode !== 'fight' || player.dead || player.airborne) return;
+  if (['hit', 'stagger', 'special', 'dodge'].indexOf(player.state) >= 0) return;
+  player.airborne = true;
+  player.vy = 6.6;
+  player.airAttack = false;
+  var dir = moveDir();
+  player.vel.x += dir.x * 3.4; player.vel.z += dir.z * 3.4;
+  SFX.dodge();
+  burst(new THREE.Vector3(player.pos.x, .12, player.pos.z), 8, 0xd9c08a, 1.4, .9, 3.5, .45);
 }
 function playerDodge() {
   if (game.mode !== 'fight' || player.dead) return;
@@ -939,8 +1069,9 @@ function masterReactToPlayerSwing() {
   var skill = master.hp < master.maxHp * .4 ? .12 : 0;
   if (r < .26 + skill) { setState(master, 'mblock', rand(.5, .8)); faceToward(master, player, 1, 12); }
   else if (r < .34 + skill) {
-    setState(master, 'mdodge', .42);
-    master.iframes = Math.max(master.iframes, .36);
+    setState(master, 'mdodge', .46);
+    master.hop = Math.random() < .55;
+    master.iframes = Math.max(master.iframes, .38);
     var side = Math.random() < .5 ? 1 : -1;
     master.vel.x += Math.cos(master.yaw) * 8.5 * side;
     master.vel.z += -Math.sin(master.yaw) * 8.5 * side;
@@ -966,25 +1097,47 @@ function updateKnight(k, foe, dt, isPlayer) {
   clampArena(k);
   k.root.rotation.y = k.yaw;
 
-  var t = game.time, pose = POSES.guard, blend = Math.min(1, dt * 14);
+  var t = game.time, pose = POSES.guard;
+  var blendSpeed = (k.state === 'attack' || k.state === 'strike' || k.state === 'special') ? 30 :
+    (k.state === 'telegraph' ? 13 : (k.state === 'hit' || k.state === 'stagger' || k.state === 'dodge' || k.state === 'mdodge') ? 17 : 10);
+  var blend = 1 - Math.exp(-dt * blendSpeed);
   var st = k.state, stT = k.stateT;
 
   if (st === 'idle' || st === 'circle') {
-    pose = mixPose(POSES.guard, POSES.guard, 0);
+    var bounce = Math.abs(Math.sin(t * 3.4)) * .028;
     pose = P({
-      shR: [POSES.guard.shR[0] + Math.sin(t * 2.1) * .06, POSES.guard.shR[1]],
-      elR: POSES.guard.elR + Math.sin(t * 2.1 + 1) * .05,
-      shL: POSES.guard.shL, elL: POSES.guard.elL,
-      torso: [POSES.guard.torso[0] + Math.sin(t * 2.1) * .025, POSES.guard.torso[1]],
-      hipsY: POSES.guard.hipsY + Math.sin(t * 2.1) * .012,
-      legL: POSES.guard.legL, legR: POSES.guard.legR
+      shR: [POSES.guard.shR[0] + Math.sin(t * 2.1) * .07, POSES.guard.shR[1] + Math.sin(t * 1.7) * .04],
+      elR: POSES.guard.elR + Math.sin(t * 2.1 + 1) * .06,
+      shL: [POSES.guard.shL[0] + Math.sin(t * 2.1 + .6) * .05, POSES.guard.shL[1]],
+      elL: POSES.guard.elL + Math.sin(t * 2.1) * .04,
+      torso: [POSES.guard.torso[0] + Math.sin(t * 2.1) * .03, POSES.guard.torso[1] + Math.sin(t * 1.35) * .05],
+      hipsY: POSES.guard.hipsY + bounce + Math.sin(t * 2.1) * .01,
+      legL: [POSES.guard.legL[0] + Math.sin(t * 3.4) * .045, POSES.guard.legL[1]],
+      legR: [POSES.guard.legR[0] - Math.sin(t * 3.4) * .045, POSES.guard.legR[1]]
     });
     if (k.moving) {
-      k.walkPhase += dt * 9;
-      var s = Math.sin(k.walkPhase) * .5;
-      pose.legL = [s - .1, Math.max(0, -Math.cos(k.walkPhase)) * .7 + .15];
-      pose.legR = [-s - .1, Math.max(0, Math.cos(k.walkPhase)) * .7 + .15];
-      pose.hipsY += Math.abs(Math.cos(k.walkPhase)) * .035;
+      k.walkPhase += dt * 10.5;
+      var sw = Math.sin(k.walkPhase), cw = Math.cos(k.walkPhase);
+      pose.legL = [sw * .62 - .08, Math.max(0, -cw) * .95 + .12];
+      pose.legR = [-sw * .62 - .08, Math.max(0, cw) * .95 + .12];
+      pose.hipsY += Math.abs(cw) * .045;
+      pose.torso = [pose.torso[0] + .07, pose.torso[1] + sw * .09];
+      pose.shR = [pose.shR[0] - sw * .16, pose.shR[1]];
+      pose.shL = [pose.shL[0] + sw * .13, pose.shL[1]];
+    }
+    if (k.airborne) {
+      pose = k.airAttack ? POSES.leapWind : P({
+        shR: [-1.15, -.55], elR: -.7, shL: [-.95, .6], elL: -.8,
+        torso: [.16, -.2], hipsY: POSES.guard.hipsY,
+        legL: [-.55, .95], legR: [.35, .55]
+      });
+    }
+    if (k.landT > 0) {
+      k.landT -= dt;
+      var dip = Math.sin(clamp(k.landT / .26, 0, 1) * Math.PI) * .13;
+      pose.hipsY -= dip;
+      pose.legL = [pose.legL[0] - dip * 1.6, pose.legL[1] + dip * 2.4];
+      pose.legR = [pose.legR[0] - dip * 1.2, pose.legR[1] + dip * 2];
     }
   }
   else if (st === 'attack') {
@@ -997,7 +1150,7 @@ function updateKnight(k, foe, dt, isPlayer) {
         k.phase = 'hit'; SFX.swing();
         if (isPlayer) masterReactToPlayerSwing();
       }
-      pose = mixPose(POSES[mv.wind], POSES[mv.hit], easeOut((stT - mv.windT) / mv.hitT));
+      pose = mixPose(POSES[mv.wind], POSES[mv.hit], easeOutBack((stT - mv.windT) / mv.hitT));
       tryHit(k, foe, mv, isPlayer);
     } else {
       pose = mixPose(POSES[mv.hit], POSES.guard, easeInOut((stT - mv.windT - mv.hitT) / mv.recT));
@@ -1030,7 +1183,7 @@ function updateKnight(k, foe, dt, isPlayer) {
   else if (st === 'strike') {
     var mv3 = k.move;
     if (stT < mv3.hitT) {
-      pose = mixPose(POSES[mv3.wind], POSES[mv3.hit], easeOut(stT / mv3.hitT));
+      pose = mixPose(POSES[mv3.wind], POSES[mv3.hit], easeOutBack(stT / mv3.hitT));
       tryHit(k, foe, mv3, isPlayer);
     } else {
       pose = mixPose(POSES[mv3.hit], POSES.guard, easeInOut((stT - mv3.hitT) / mv3.recT));
@@ -1087,7 +1240,8 @@ function updateKnight(k, foe, dt, isPlayer) {
   }
   else if (st === 'dodge' || st === 'mdodge') {
     pose = POSES.dodge;
-    if (stT >= k.stateDur) setState(k, 'idle', 0);
+    if (st === 'mdodge' && k.hop) k.jumpY = Math.sin(clamp(stT / k.stateDur, 0, 1) * Math.PI) * .5;
+    if (stT >= k.stateDur) { k.jumpY = 0; k.hop = false; setState(k, 'idle', 0); }
   }
   else if (st === 'hit') {
     pose = mixPose(POSES.hit, POSES.guard, easeOut(clamp(stT / k.stateDur, 0, 1)));
@@ -1101,11 +1255,30 @@ function updateKnight(k, foe, dt, isPlayer) {
     });
     if (stT >= k.stateDur) { setState(k, 'idle', 0); if (!isPlayer) ai.thinkT = .4; }
   }
-  else if (st === 'yield') { pose = POSES.kneel; blend = Math.min(1, dt * 3.2); }
-  else if (st === 'victory') { pose = POSES.victory; blend = Math.min(1, dt * 4); }
-  else if (st === 'fallen') { pose = POSES.fallen; blend = Math.min(1, dt * 3.2); }
+  else if (st === 'yield') { pose = POSES.kneel; blend = 1 - Math.exp(-dt * 3.4); }
+  else if (st === 'victory') { pose = POSES.victory; blend = 1 - Math.exp(-dt * 4.2); }
+  else if (st === 'fallen') { pose = POSES.fallen; blend = 1 - Math.exp(-dt * 3.4); }
 
   applyPose(k, pose, blend);
+  // head tracks the opponent
+  var headYawTarget = clamp(((yawTo(k, foe) - k.yaw + Math.PI * 3) % TAU) - Math.PI, -.65, .65);
+  k.head.rotation.y += (headYawTarget - k.head.rotation.y) * Math.min(1, dt * 7);
+  // cloth secondary motion
+  var speed2 = Math.sqrt(k.vel.x * k.vel.x + k.vel.z * k.vel.z);
+  if (k.cape) {
+    var cp = k.cape.geometry.attributes.position, cb = k.capeBase;
+    for (var ci = 0; ci < cp.count; ci++) {
+      var cx2 = cb[ci * 3], cy2 = cb[ci * 3 + 1];
+      var hang = (.525 - cy2) / 1.05;
+      cp.array[ci * 3 + 2] = -Math.pow(hang, 1.6) * (.16 + speed2 * .05)
+        + Math.sin(t * 4.2 + cx2 * 5 + cy2 * 3) * .045 * hang;
+      cp.array[ci * 3] = cx2 + Math.sin(t * 2.6 + cy2 * 2.4) * .03 * hang;
+    }
+    cp.needsUpdate = true;
+    k.cape.geometry.computeVertexNormals();
+  }
+  if (k.plume) k.plume.rotation.x = Math.sin(t * 3.1) * .05 - speed2 * .03 - (k.airborne ? .22 : 0);
+  if (k.tabF) k.tabF.rotation.x = Math.sin(t * 2.8) * .03 + speed2 * .02;
 
   // hit flash
   var flashMats = [];
@@ -1135,7 +1308,8 @@ window.addEventListener('keydown', function (e) {
   if (e.repeat) return;
   if (e.code === 'KeyJ') playerAttack();
   if (e.code === 'KeyK') setBlock(true);
-  if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') playerDodge();
+  if (e.code === 'Space') playerJump();
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') playerDodge();
   if (e.code === 'Digit1') playerSpecial(0);
   if (e.code === 'Digit2') playerSpecial(1);
   if (e.code === 'Digit3') playerSpecial(2);
@@ -1179,6 +1353,7 @@ document.querySelectorAll('.tBtn').forEach(function (btn) {
     if (k === 'attack') playerAttack();
     else if (k === 'block') setBlock(true);
     else if (k === 'dodge') playerDodge();
+    else if (k === 'jump') playerJump();
     else if (k === 'sp1') playerSpecial(0);
     else if (k === 'sp2') playerSpecial(1);
     else if (k === 'sp3') playerSpecial(2);
@@ -1219,7 +1394,7 @@ function updateBars() {
 /* ============================== flow ============================== */
 function resetBout() {
   [player, master].forEach(function (k) {
-    k.hp = k.maxHp; k.dead = false; k.vel.set(0, 0, 0); k.jumpY = 0; k.flash = 0;
+    k.hp = k.maxHp; k.dead = false; k.vel.set(0, 0, 0); k.jumpY = 0; k.vy = 0; k.airborne = false; k.airAttack = false; k.landT = 0; k.flash = 0;
     k.blockHeld = false; k.iframes = 0; k.combo = 0; k.queued = false;
     setState(k, 'idle', 0);
   });
@@ -1295,7 +1470,7 @@ function animate() {
     if (game.mode === 'fight' && !player.dead &&
         ['idle', 'block'].indexOf(player.state) >= 0) {
       var dir = moveDir();
-      var speed = player.blockHeld ? 2.1 : 4.6;
+      var speed = player.airborne ? 2.4 : (player.blockHeld ? 2.1 : 4.6);
       player.pos.x += dir.x * speed * dt;
       player.pos.z += dir.z * speed * dt;
       player.moving = dir.lengthSq() > .01 ? 1 : 0;
@@ -1306,6 +1481,22 @@ function animate() {
       }
     } else player.moving = 0;
 
+    // jump physics
+    if (player.airborne) {
+      player.vy -= 16.5 * dt;
+      player.jumpY += player.vy * dt;
+      if (player.jumpY <= 0) {
+        player.jumpY = 0; player.airborne = false; player.landT = .26;
+        burst(new THREE.Vector3(player.pos.x, .12, player.pos.z), 12, 0xd9c08a, 1.9, 1.1, 4, .5);
+        if (player.airAttack) {
+          player.airAttack = false;
+          SFX.thud(); game.shake = Math.max(game.shake, .16);
+          player.didHit = false;
+          tryHit(player, master, { dmg: 15, range: 2.5 }, true);
+          burst(new THREE.Vector3(player.pos.x, .15, player.pos.z), 16, 0xd9c08a, 2.6, 1.4, 5, .55);
+        }
+      }
+    }
     masterThink(dt);
     updateKnight(player, master, dt, true);
     updateKnight(master, player, dt, false);
